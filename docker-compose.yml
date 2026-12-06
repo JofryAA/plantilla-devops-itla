@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    container_name: tareas-devops-itla
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DB_PATH=/app/data/tareas.db
+      - NODE_ENV=production
+    volumes:
+      - tareas_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  tareas_data:

@@ -1,56 +1,48 @@
-# Plantilla DevOps — Electiva 1 (ITLA 2026-C-3)
+# Proyecto Final DevOps — Lista de Tareas (ITLA)
 
-Aplicación web mínima (lista de tareas) con todo lo necesario para practicar un pipeline **CI/CD** sin cuentas pagas ni Azure:
+Aplicación web de lista de tareas con **Node.js/Express**, persistencia en **SQLite**, pruebas unitarias y de integración con **Jest**, análisis estático con **ESLint**, contenedor **Docker** publicado en **GitHub Container Registry (`ghcr.io`)**, despliegue de frontend estático en **GitHub Pages**, y observabilidad básica mediante logs JSON, métricas y alertas.
 
-| Pieza | Archivo | Para qué sirve |
+## Arquitectura del proyecto
+
+| Componente | Archivo(s) | Descripción |
 |---|---|---|
-| App Node.js/Express | `src/app.js`, `src/server.js` | API de tareas + `/health` y `/metrics` |
-| Frontend estático | `public/index.html` | Se publica en GitHub Pages |
-| Pruebas automatizadas | `tests/app.test.js` | Jest + Supertest con cobertura |
-| Contenedor | `Dockerfile` | Imagen de producción con *healthcheck* |
-| Pipeline | `.github/workflows/ci.yml` | Lint → pruebas → build Docker → deploy a Pages |
+| API Backend | `src/app.js`, `src/server.js` | API REST de tareas, validación y apagado elegante |
+| Base de datos | `src/db.js` | Persistencia en SQLite (`better-sqlite3`) con soporte WAL |
+| Monitoreo y alertas | `src/monitoring.js`, `scripts/monitor.js` | Logs JSON estructurados, `/metrics`, `/alerts` y script de chequeo |
+| Frontend web | `public/index.html` | Interfaz HTML/CSS/JS con filtros y barra de estado en vivo |
+| Pruebas automatizadas | `tests/*.test.js` | Pruebas unitarias y de integración (Jest + Supertest, umbral ≥ 80%) |
+| Análisis estático | `eslint.config.js` | Reglas ESLint sobre `src/`, `tests/` y `scripts/` |
+| Contenedor | `Dockerfile`, `docker-compose.yml` | Imagen `node:22-slim` con usuario no-root, volumen y `HEALTHCHECK` |
+| Pipeline CI/CD | `.github/workflows/ci.yml` | `lint` → `test` → `docker` (GHCR) + `deploy-pages` |
 
-## Requisitos (gratis)
-- Cuenta de **GitHub** (usa un repositorio **público**: GitHub Actions es gratuito).
-- **Git** y **Node.js 20+**. Opcional para probar el contenedor en tu PC: **Docker Desktop**.
+## Endpoints disponibles
 
-## Ejecutar en tu computadora
+- `GET /health` — Estado de salud del servicio y conexión SQLite (`200` o `503`).
+- `GET /metrics` — Métricas en JSON (`solicitudes`, `errores`, `tasaError`, `tareas`, `estadoDb`, `alertasActivas`).
+- `GET /alerts` — Estado de alertas activas (`DB_NO_DISPONIBLE`, `ERRORES_HTTP_5XX`, `TASA_ERROR_ALTA`).
+- `GET /api/tareas` — Lista todas las tareas almacenadas en SQLite.
+- `POST /api/tareas` — Crea una tarea (`{ "titulo": "..." }`, máximo 200 caracteres).
+- `PATCH /api/tareas/:id` — Alterna el estado `completada` de una tarea.
+- `DELETE /api/tareas/:id` — Elimina una tarea por su ID.
+
+## Inicio rápido
+
 ```bash
 npm install
-npm test          # pruebas + cobertura
-npm start         # http://localhost:3000
+npm run lint      # Análisis estático con ESLint
+npm test          # Pruebas unitarias e integración + cobertura (>= 80%)
+npm start         # Inicia en http://localhost:3000
 ```
-Endpoints: `GET /health`, `GET /metrics`, `GET/POST /api/tareas`, `PATCH /api/tareas/:id`.
 
-Con Docker:
+Con Docker Compose:
 ```bash
-docker build -t tareas-devops .
-docker run -p 3000:3000 tareas-devops
+docker compose up --build -d
+npm run monitor   # Verifica /health, /metrics y /alerts
 ```
 
-## Subirlo a GitHub y activar el pipeline
-1. Crea un repositorio **público** vacío en GitHub (sin README).
-2. En la carpeta de la plantilla:
-   ```bash
-   git init
-   git add .
-   git commit -m "Plantilla inicial"
-   git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/TU_REPO.git
-   git push -u origin main
-   ```
-3. En GitHub: **Settings → Pages → Source: GitHub Actions**.
-4. Abre la pestaña **Actions**: verás el workflow *CI/CD* ejecutándose. Cuando termine, la URL de tu página aparece en el job *Despliegue a GitHub Pages*.
+## Documentación completa
 
-## Práctica 3 — qué debes agregar
-- Al menos **2 pruebas nuevas** (por ejemplo: borrar tareas, validar títulos largos).
-- Una funcionalidad nueva pequeña con su prueba (ej. `DELETE /api/tareas/:id`).
-- Provocar a propósito una prueba fallida, mostrar que el pipeline se pone en **rojo**, corregirla y mostrarlo en **verde**.
-- Completar este README con la explicación de cada etapa del pipeline.
-
-## Proyecto Final — cómo extenderla
-- Persistencia con **SQLite** (o MongoDB) en lugar del arreglo en memoria.
-- Publicar la imagen en **GitHub Container Registry** (`ghcr.io`) desde el pipeline.
-- Análisis estático real (ESLint) y umbral de cobertura mínima.
-- Monitoreo: usar `/metrics` y los logs JSON; definir al menos una **alerta** (ej. errores > 0).
-- Documentar: guía de instalación, manual de operaciones y lecciones aprendidas.
+- [Guía de instalación](docs/INSTALACION.md)
+- [Documentación del pipeline CI/CD](docs/PIPELINE.md)
+- [Manual de operaciones y monitoreo](docs/MANUAL_OPERACIONES.md)
+- [Guía de presentación, lecciones aprendidas y desafíos](docs/PRESENTACION_Y_LECCIONES.md)

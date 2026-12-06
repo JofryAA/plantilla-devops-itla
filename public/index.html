@@ -5,44 +5,239 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tareas DevOps — ITLA</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
-    h1 { color: #1f3b63; } li.hecha { text-decoration: line-through; color: #777; }
-    form { display: flex; gap: 8px; } input { flex: 1; padding: 8px; } button { padding: 8px 14px; }
-    li { cursor: pointer; margin: 6px 0; } li .eliminar { margin-left: 10px; padding: 2px 8px; }
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1f3b63;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 680px;
+      margin: 32px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    h1 { color: var(--primary); margin: 0 0 8px; font-size: 1.6rem; }
+    #aviso {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    form { display: flex; gap: 8px; margin: 16px 0; }
+    input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    .filtros {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .filtros button {
+      background: #e2e8f0;
+      color: var(--text);
+      padding: 4px 10px;
+      font-weight: 500;
+    }
+    .filtros button.activo { background: var(--primary); color: #fff; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    li:hover { background: #f8fafc; }
+    li.hecha span { text-decoration: line-through; color: var(--muted); }
+    li .eliminar {
+      background: var(--danger);
+      padding: 4px 10px;
+      font-size: 0.82rem;
+    }
+    .error { color: var(--danger); font-size: 0.88rem; margin-bottom: 10px; }
+    .monitor {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #dcfce7;
+      color: var(--ok);
+    }
+    .badge.alerta { background: #fee2e2; color: var(--danger); }
   </style>
 </head>
 <body>
-  <h1>Lista de tareas</h1>
-  <p id="aviso">Versión estática (GitHub Pages). Ejecuta <code>npm start</code> para usar la API.</p>
-  <form id="f"><input id="t" placeholder="Nueva tarea" required><button>Agregar</button></form>
-  <ul id="l"></ul>
+  <main class="card">
+    <h1>Lista de tareas DevOps</h1>
+    <p id="aviso">Versión estática (GitHub Pages). Ejecuta <code>npm start</code> o el contenedor Docker para usar la API con SQLite.</p>
+    <form id="f">
+      <input id="t" placeholder="Nueva tarea (máx. 200 caracteres)" maxlength="200" required>
+      <button type="submit">Agregar</button>
+    </form>
+    <p id="err" class="error" hidden></p>
+    <div class="filtros">
+      <div>
+        <button type="button" data-filtro="todas" class="activo">Todas</button>
+        <button type="button" data-filtro="pendientes">Pendientes</button>
+        <button type="button" data-filtro="completadas">Completadas</button>
+      </div>
+      <span id="contador">0 tareas</span>
+    </div>
+    <ul id="l"></ul>
+    <section id="monitor" class="monitor" hidden>
+      <span id="estado-db" class="badge">DB: ok</span>
+      <span id="metricas-texto">Solicitudes: 0 | Errores: 0</span>
+      <span id="estado-alerta" class="badge">Sin alertas</span>
+    </section>
+  </main>
   <script>
     const l = document.getElementById('l');
+    const errEl = document.getElementById('err');
+    const contadorEl = document.getElementById('contador');
+    let filtroActual = 'todas';
+    let tareasCache = [];
+
+    function mostrarError(msg) {
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+    }
+
+    function renderizar() {
+      l.innerHTML = '';
+      const filtradas = tareasCache.filter(t => {
+        if (filtroActual === 'pendientes') return !t.completada;
+        if (filtroActual === 'completadas') return t.completada;
+        return true;
+      });
+      contadorEl.textContent = `${tareasCache.length} tarea${tareasCache.length === 1 ? '' : 's'}`;
+
+      filtradas.forEach(t => {
+        const li = document.createElement('li');
+        if (t.completada) li.className = 'hecha';
+        const span = document.createElement('span');
+        span.textContent = t.titulo;
+        li.appendChild(span);
+
+        li.onclick = async () => {
+          await fetch('/api/tareas/' + t.id, { method: 'PATCH' });
+          cargar();
+        };
+
+        const del = document.createElement('button');
+        del.textContent = 'Eliminar';
+        del.className = 'eliminar';
+        del.onclick = async ev => {
+          ev.stopPropagation();
+          await fetch('/api/tareas/' + t.id, { method: 'DELETE' });
+          cargar();
+        };
+        li.appendChild(del);
+        l.appendChild(li);
+      });
+    }
+
+    async function cargarMetricas() {
+      try {
+        const r = await fetch('/metrics');
+        if (!r.ok) return;
+        const m = await r.json();
+        document.getElementById('monitor').hidden = false;
+        const dbBadge = document.getElementById('estado-db');
+        dbBadge.textContent = `DB: ${m.estadoDb}`;
+        dbBadge.className = m.estadoDb === 'ok' ? 'badge' : 'badge alerta';
+        document.getElementById('metricas-texto').textContent =
+          `Solicitudes: ${m.solicitudes} | Errores: ${m.errores} | Activo: ${m.segundosActivo}s`;
+        const alertaBadge = document.getElementById('estado-alerta');
+        alertaBadge.textContent = m.alertasActivas > 0 ? `Alertas: ${m.alertasActivas}` : 'Sin alertas';
+        alertaBadge.className = m.alertasActivas > 0 ? 'badge alerta' : 'badge';
+      } catch (e) { /* modo estático */ }
+    }
+
     async function cargar() {
       try {
-        const r = await fetch('/api/tareas'); if (!r.ok) throw 0;
+        const r = await fetch('/api/tareas');
+        if (!r.ok) throw new Error('API no disponible');
         document.getElementById('aviso').hidden = true;
-        l.innerHTML = '';
-        (await r.json()).forEach(t => {
-          const li = document.createElement('li'); li.textContent = t.titulo;
-          if (t.completada) li.className = 'hecha';
-          li.onclick = async () => { await fetch('/api/tareas/' + t.id, { method: 'PATCH' }); cargar(); };
-          const del = document.createElement('button');
-          del.textContent = 'Eliminar'; del.className = 'eliminar';
-          del.onclick = async ev => {
-            ev.stopPropagation(); // evita que el clic también marque la tarea como completada
-            await fetch('/api/tareas/' + t.id, { method: 'DELETE' });
-            cargar();
-          };
-          li.appendChild(del);
-          l.appendChild(li);
-        });
+        tareasCache = await r.json();
+        renderizar();
+        cargarMetricas();
       } catch (e) { /* sin API: modo estático */ }
     }
+
+    document.querySelectorAll('.filtros button').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.filtros button').forEach(b => b.classList.remove('activo'));
+        btn.classList.add('activo');
+        filtroActual = btn.dataset.filtro;
+        renderizar();
+      };
+    });
+
     document.getElementById('f').onsubmit = async e => {
       e.preventDefault();
-      await fetch('/api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titulo: document.getElementById('t').value }) });
-      document.getElementById('t').value = ''; cargar();
+      mostrarError('');
+      const input = document.getElementById('t');
+      const r = await fetch('/api/tareas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titulo: input.value })
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        mostrarError(data.error || 'No se pudo crear la tarea');
+        return;
+      }
+      input.value = '';
+      cargar();
     };
     cargar();
   </script>
